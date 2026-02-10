@@ -12,73 +12,51 @@ public class Converter {
     private final HttpClient client;
 
     public Converter() {
-        this.client = HttpClient.newHttpClient();
+        client = HttpClient.newHttpClient();
     }
 
-    private double getRate(String symbol) {
-        URI url = URI.create("https://functions.yandexcloud.net/d4ed1i6t3f80hf0p7mer" + "?base=RUB&symbols=" + symbol);
-
-        HttpRequest request = HttpRequest.newBuilder()
-                .GET()
-                .uri(url)
-                .header("Accept", "application/json")
-                .build();
-
-        try {
-            HttpResponse.BodyHandler<String> handler = HttpResponse.BodyHandlers.ofString();
-            HttpResponse<String> response = client.send(request, handler);
-
-            if (response.statusCode() != 200) {
-                System.out.println("Не удалось получить курс. Код ответа: " + response.statusCode());
-                return 0.0;
-            }
-
-            JsonElement jsonElement = JsonParser.parseString(response.body());
-            if (!jsonElement.isJsonObject()) {
-                System.out.println("Ответ от сервера не соответствует ожидаемому.");
-                return 0.0;
-            }
-
-            JsonObject jsonObject = jsonElement.getAsJsonObject();
-            JsonObject ratesObject = jsonObject.getAsJsonObject("rates");
-            if (ratesObject == null || !ratesObject.has(symbol)) {
-                System.out.println("В ответе нет курса для валюты: " + symbol);
-                return 0.0;
-            }
-
-            return ratesObject.get(symbol).getAsDouble();
-        } catch (IOException | InterruptedException e) {
-            System.out.println("Во время получения курса возникла ошибка. Повторите попытку позже.");
-            return 0.0;
-        }
-    }
-
-    public void convert(double rubles, int currency) {
-        String symbol;
-        String currencyName;
-
-        if (currency == 1) {
-            symbol = "USD";
-            currencyName = "долларах";
-        } else if (currency == 2) {
-            symbol = "EUR";
-            currencyName = "евро";
-        } else if (currency == 3) {
-            symbol = "JPY";
-            currencyName = "иенах";
-        } else {
+    public void convert(double rubles, String currencySymbol) {
+        if (currencySymbol == null || currencySymbol.isBlank()) {
             System.out.println("Неизвестная валюта");
             return;
         }
 
+        String symbol = currencySymbol.trim().toUpperCase();
+
         double rate = getRate(symbol);
-        if (rate <= 0.0) {
-            System.out.println("Не удалось выполнить конвертацию: курс недоступен.");
+
+        if (rate == 0.0) {
             return;
         }
 
         double result = rubles * rate;
 
-        System.out.println("Ваши сбережения в " + currencyName + ": " + result + " " + symbol);
+        System.out.println("Ваши сбережения: " + result + " " + symbol);
+    }
+
+    private double getRate(String currencySymbol) {
+        URI url = URI.create("https://functions.yandexcloud.net/d4ed1i6t3f80hf0p7mer?base=RUB&symbols=" + currencySymbol);
+
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(url)
+                .GET()
+                .build();
+
+        double rate = 0.0;
+        try {
+            final HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() == 200) {
+                JsonElement jsonElement = JsonParser.parseString(response.body());
+                JsonObject jsonObject = jsonElement.getAsJsonObject();
+                JsonObject ratesObject = jsonObject.get("rates").getAsJsonObject();
+                rate = ratesObject.get(currencySymbol).getAsDouble();
+            } else {
+                System.out.println("Что-то пошло не так. Сервер вернул код состояния: " + response.statusCode());
+            }
+        } catch (IOException | InterruptedException e) { // обрабатываем ошибки отправки запроса
+            System.out.println("Во время выполнения запроса возникла ошибка.\n" +
+                    "Проверьте, пожалуйста, адрес и повторите попытку.");
+        }
+        return rate;
     }
 }
