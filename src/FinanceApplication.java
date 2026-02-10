@@ -11,7 +11,7 @@ public class FinanceApplication {
     public FinanceApplication(double rubles, Scanner scanner) {
         balance = rubles;
         expenses = new HashMap<>();
-        converter = new Converter(78.5, 88.7, 0.75);
+        converter = new Converter();
         this.scanner = scanner;
     }
 
